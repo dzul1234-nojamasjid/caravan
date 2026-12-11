@@ -169,7 +169,7 @@
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 14px 16px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
 
     .brand-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -186,6 +186,28 @@
     }
 
     .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .nav-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .tab-btn {
+      padding: 9px 15px;
+      border-radius: 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: var(--accent);
+    }
 
     .stats-grid {
       display: grid;
@@ -283,6 +305,7 @@
     .pill-danger { background: var(--danger-soft); color: var(--danger); }
     .pill-warn { background: var(--warn-soft); color: var(--warn); }
     .pill-ok { background: var(--ok-soft); color: var(--ok); }
+    .pill-blue { background: rgba(56, 189, 248, 0.16); color: #38bdf8; }
 
     .stock-split {
       display: grid;
@@ -311,6 +334,46 @@
       padding: 10px 14px 14px;
       border-top: 1px solid var(--border);
       background: rgba(0, 0, 0, 0.12);
+    }
+
+    .table-wrap {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow-x: auto;
+      margin-bottom: 16px;
+    }
+
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    table.data-table th,
+    table.data-table td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    table.data-table th {
+      color: var(--text-muted);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      background: rgba(0, 0, 0, 0.15);
+    }
+
+    table.data-table tr:last-child td { border-bottom: none; }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
     }
 
     footer.app-footer {
@@ -410,9 +473,11 @@
 
     @media print {
       body { background: #ffffff; color: #111827; }
-      header.topbar, .filter-bar, .item-actions, #pin-overlay, .modal-backdrop, .toast { display: none !important; }
+      header.topbar, .nav-tabs, .filter-bar, .item-actions, #pin-overlay, .modal-backdrop, .toast, .no-print { display: none !important; }
       .item-card { background: #ffffff; color: #111827; border: 1px solid #d1d5db; break-inside: avoid; }
       .stock-split { background: #f9fafb; border-color: #d1d5db; }
+      .table-wrap { background: #ffffff; border: 1px solid #d1d5db; }
+      table.data-table th, table.data-table td { color: #111827; border-color: #d1d5db; }
       footer.app-footer::after { content: " — Caravan Inventory System"; }
     }
   </style>
@@ -477,58 +542,190 @@
       </div>
     </header>
 
-    <!-- Summary Metrics -->
-    <section class="stats-grid">
-      <div class="stat-card">
-        <div class="stat-label">Tracked Items</div>
-        <div class="stat-value" id="stat-total-items">0</div>
+    <!-- Navigation Tabs -->
+    <nav class="nav-tabs">
+      <button class="tab-btn active" data-tab="stock">Live Stock</button>
+      <button class="tab-btn" data-tab="deliveries">Deliveries / DO</button>
+      <button class="tab-btn" data-tab="usage">Usage &amp; History Report</button>
+    </nav>
+
+    <!-- ======================================================================
+         TAB 1: LIVE STOCK
+         ====================================================================== -->
+    <div id="view-stock">
+      <section class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Tracked Items</div>
+          <div class="stat-value" id="stat-total-items">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Untouched Sealed Cartons/Sacks</div>
+          <div class="stat-value" id="stat-sealed-qty" style="color:#38bdf8;">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Items With Loose Stock</div>
+          <div class="stat-value" id="stat-loose-items">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Expiring Within 60 Days</div>
+          <div class="stat-value" id="stat-exp-soon" style="color:var(--warn);">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Expired</div>
+          <div class="stat-value" id="stat-expired" style="color:var(--danger);">0</div>
+        </div>
+      </section>
+
+      <section class="filter-bar">
+        <input type="search" id="search-input" placeholder="Search item name, loose details, bin, notes..." />
+
+        <select id="filter-category">
+          <option value="">All Categories</option>
+        </select>
+
+        <select id="filter-stock-state">
+          <option value="all">All Stock States</option>
+          <option value="sealed_only">Has Sealed Cartons (&gt;0)</option>
+          <option value="sealed_zero">0 Sealed Cartons (Red)</option>
+          <option value="has_loose">Has Loose / Open Stock</option>
+          <option value="low_loose">Low / Almost Empty Loose</option>
+        </select>
+
+        <select id="filter-expiry">
+          <option value="all">All Expiry Status</option>
+          <option value="expired">Expired Only</option>
+          <option value="soon">Expiring Within 60 Days</option>
+          <option value="dated">Has Expiry Date</option>
+        </select>
+
+        <button class="btn-sm" id="btn-clear-filters">Reset</button>
+      </section>
+
+      <main id="items-grid" class="items-grid"></main>
+    </div>
+
+    <!-- ======================================================================
+         TAB 2: DELIVERIES / DO (DZUL ONLY TO LOG/DELETE)
+         ====================================================================== -->
+    <div id="view-deliveries" style="display:none;">
+      <div class="section-head">
+        <div>
+          <h2 style="font-size:1.1rem;">Delivery Orders (DO) &amp; Driver Invoices</h2>
+          <p style="font-size:0.84rem; color:var(--text-muted);">Track stock arrivals, supplier DO numbers, values, and driver slips (logged by Dzul).</p>
+        </div>
+        <button class="btn-accent btn-sm no-print" id="btn-open-delivery-modal" style="display:none;">+ Log Delivery / DO</button>
       </div>
-      <div class="stat-card">
-        <div class="stat-label">Untouched Sealed Cartons/Sacks</div>
-        <div class="stat-value" id="stat-sealed-qty" style="color:#38bdf8;">0</div>
+
+      <section class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Total Deliveries Logged</div>
+          <div class="stat-value" id="stat-del-count">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Total Cartons Received</div>
+          <div class="stat-value" id="stat-del-cartons" style="color:#38bdf8;">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Total Delivery Value ($)</div>
+          <div class="stat-value" id="stat-del-value" style="color:var(--accent);">$0.00</div>
+        </div>
+      </section>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Supplier &amp; DO / Inv No.</th>
+              <th>Item</th>
+              <th>Cartons In</th>
+              <th>Value ($)</th>
+              <th>DO Slip</th>
+              <th>Notes</th>
+              <th class="no-print">Action</th>
+            </tr>
+          </thead>
+          <tbody id="deliveries-tbody"></tbody>
+        </table>
       </div>
-      <div class="stat-card">
-        <div class="stat-label">Items With Loose Stock</div>
-        <div class="stat-value" id="stat-loose-items">0</div>
+    </div>
+
+    <!-- ======================================================================
+         TAB 3: USAGE & HISTORY REPORT (DAILY / WEEKLY / FORTNIGHTLY / MONTHLY / YEARLY)
+         ====================================================================== -->
+    <div id="view-usage" style="display:none;">
+      <div class="section-head">
+        <div>
+          <h2 style="font-size:1.1rem;">Usage &amp; Movement History</h2>
+          <p style="font-size:0.84rem; color:var(--text-muted);">Automatic breakdown of sealed cartons used, deliveries received, and audit trail.</p>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;" class="no-print">
+          <select id="usage-period" style="width:auto; padding:7px 10px; font-size:0.85rem;">
+            <option value="daily">Daily (Today)</option>
+            <option value="weekly">Weekly (Last 7 Days)</option>
+            <option value="fortnightly">Fortnightly (Last 14 Days)</option>
+            <option value="monthly" selected>Monthly (This Month)</option>
+            <option value="yearly">Yearly (This Year)</option>
+            <option value="all">All Time</option>
+          </select>
+          <button class="btn-accent btn-sm" id="btn-export-usage-pdf">Export Usage PDF</button>
+          <button class="btn-sm" id="btn-export-usage-csv">Export Usage CSV</button>
+        </div>
       </div>
-      <div class="stat-card">
-        <div class="stat-label">Expiring Soon (&le;60d)</div>
-        <div class="stat-value" id="stat-exp-soon" style="color:var(--warn);">0</div>
+
+      <section class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Sealed Cartons Used (Period)</div>
+          <div class="stat-value" id="stat-period-used" style="color:var(--warn);">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Sealed Cartons Received (Period)</div>
+          <div class="stat-value" id="stat-period-in" style="color:#38bdf8;">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Delivery Value Received (Period)</div>
+          <div class="stat-value" id="stat-period-val" style="color:var(--accent);">$0.00</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Stock Updates Logged (Period)</div>
+          <div class="stat-value" id="stat-period-events">0</div>
+        </div>
+      </section>
+
+      <h3 style="font-size:0.96rem; margin-bottom:8px; color:var(--accent);">Item Summary for Selected Period</h3>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Item Name</th>
+              <th>Cartons Used (Out)</th>
+              <th>Cartons Delivered (In)</th>
+              <th>Current Sealed</th>
+              <th>Latest Loose Status</th>
+            </tr>
+          </thead>
+          <tbody id="usage-summary-tbody"></tbody>
+        </table>
       </div>
-      <div class="stat-card">
-        <div class="stat-label">Expired</div>
-        <div class="stat-value" id="stat-expired" style="color:var(--danger);">0</div>
+
+      <h3 style="font-size:0.96rem; margin:16px 0 8px; color:var(--accent);">Detailed Audit Trail (Who Changed What)</h3>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Date &amp; Time</th>
+              <th>Type</th>
+              <th>Item</th>
+              <th>Sealed Before &rarr; After</th>
+              <th>Loose Snapshot</th>
+              <th>Notes</th>
+              <th>By</th>
+            </tr>
+          </thead>
+          <tbody id="usage-logs-tbody"></tbody>
+        </table>
       </div>
-    </section>
-
-    <!-- Search & Filters -->
-    <section class="filter-bar">
-      <input type="search" id="search-input" placeholder="Search item name, loose details, bin, notes..." />
-
-      <select id="filter-category">
-        <option value="">All Categories</option>
-      </select>
-
-      <select id="filter-stock-state">
-        <option value="all">All Stock States</option>
-        <option value="sealed_only">Has Sealed Cartons (&gt;0)</option>
-        <option value="sealed_zero">0 Sealed Cartons (Red)</option>
-        <option value="has_loose">Has Loose / Open Stock</option>
-        <option value="low_loose">Low / Almost Empty Loose</option>
-      </select>
-
-      <select id="filter-expiry">
-        <option value="all">All Expiry Status</option>
-        <option value="expired">Expired Only</option>
-        <option value="soon">Expiring Soon (&le;60 days)</option>
-        <option value="dated">Has Expiry Date</option>
-      </select>
-
-      <button class="btn-sm" id="btn-clear-filters">Reset</button>
-    </section>
-
-    <!-- Inventory Grid -->
-    <main id="items-grid" class="items-grid"></main>
+    </div>
 
     <!-- Trademark Footer -->
     <footer class="app-footer" id="app-footer">
@@ -628,7 +825,71 @@
     </div>
   </div>
 
-  <!-- MODAL 2: ITEM QR LABEL & CAMERA SCANNER -->
+  <!-- MODAL 2: LOG DELIVERY / DO (DZUL ONLY) -->
+  <div class="modal-backdrop" id="modal-delivery">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2>Log Driver Delivery / DO (Dzul)</h2>
+        <button class="btn-sm" data-close="modal-delivery">X</button>
+      </div>
+
+      <form id="delivery-form">
+        <div class="form-grid">
+          <div>
+            <label for="del-date">Delivery Date *</label>
+            <input type="date" id="del-date" required />
+          </div>
+
+          <div>
+            <label for="del-do-number">DO / Invoice No.</label>
+            <input type="text" id="del-do-number" placeholder="e.g., DO-88412" />
+          </div>
+
+          <div class="form-full">
+            <label for="del-supplier">Supplier / Vendor Name</label>
+            <input type="text" id="del-supplier" placeholder="e.g., Lotte / Sinar Packaging" />
+          </div>
+
+          <div class="form-full">
+            <label for="del-item-select">Select Caravan Item *</label>
+            <select id="del-item-select" required></select>
+          </div>
+
+          <div>
+            <label for="del-cartons">Sealed Cartons / Sacks Received *</label>
+            <input type="number" id="del-cartons" min="1" value="1" required />
+          </div>
+
+          <div>
+            <label for="del-value">Delivery Value ($)</label>
+            <input type="number" id="del-value" min="0" step="0.01" value="0.00" />
+          </div>
+
+          <div class="form-full" style="display:flex; align-items:center; gap:8px;">
+            <input type="checkbox" id="del-auto-add" checked style="width:auto;" />
+            <label for="del-auto-add" style="margin:0;">Automatically add these cartons to Live Stock</label>
+          </div>
+
+          <div class="form-full">
+            <label for="del-photo">Snap DO / Delivery Invoice Photo</label>
+            <input type="file" id="del-photo" accept="image/*" capture="environment" />
+          </div>
+
+          <div class="form-full">
+            <label for="del-notes">Remarks</label>
+            <textarea id="del-notes" rows="2" placeholder="Driver name, batch notes..."></textarea>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" data-close="modal-delivery">Cancel</button>
+          <button type="submit" class="btn-accent" id="btn-save-delivery">Save Delivery</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: ITEM QR LABEL & CAMERA SCANNER -->
   <div class="modal-backdrop" id="modal-qr">
     <div class="modal-panel">
       <div class="modal-header">
@@ -662,7 +923,7 @@
     </div>
   </div>
 
-  <!-- MODAL 3: CSV, PDF, JSON BACKUP & RESTORE -->
+  <!-- MODAL 4: CSV, PDF, JSON BACKUP & RESTORE -->
   <div class="modal-backdrop" id="modal-data">
     <div class="modal-panel">
       <div class="modal-header">
@@ -674,14 +935,14 @@
         <h3>Store Check Exports &amp; Full Backup</h3>
         <p>Download clean reports showing untouched sealed cartons separately from loose/open stock.</p>
         <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
-          <button type="button" class="btn-accent btn-sm" id="btn-export-csv">Export CSV</button>
-          <button type="button" class="btn-accent btn-sm" id="btn-export-pdf">Export PDF Report</button>
+          <button type="button" class="btn-accent btn-sm" id="btn-export-csv">Export Live Stock CSV</button>
+          <button type="button" class="btn-accent btn-sm" id="btn-export-pdf">Export Live Stock PDF</button>
           <button type="button" class="btn-sm" id="btn-export-json">Download JSON Backup</button>
         </div>
       </div>
 
       <div class="help-section" style="padding-top:12px; border-top:1px solid var(--border);">
-        <h3>Restore From JSON Backup (Dzul / Admin Only)</h3>
+        <h3>Restore From JSON Backup (Dzul Only)</h3>
         <p>Merge/update records by ID or wipe and replace the entire table.</p>
         <div class="form-grid" style="margin-top:10px;">
           <div>
@@ -703,7 +964,7 @@
     </div>
   </div>
 
-  <!-- MODAL 4: HELP GUIDE -->
+  <!-- MODAL 5: HELP GUIDE -->
   <div class="modal-backdrop" id="modal-help">
     <div class="modal-panel">
       <div class="modal-header">
@@ -714,25 +975,23 @@
       <div class="help-section">
         <h3>1. Sealed Cartons vs. Loose / Open Stock</h3>
         <ul>
-          <li><strong>Sealed Cartons / Sacks:</strong> Only count untouched, unopened cartons or sacks. Shows in <strong>BLUE</strong> when &gt; 0, and <strong>RED</strong> when 0.</li>
-          <li><strong>Loose / Open Stock:</strong> Tracks opened boxes, loose packets, cans, or pieces (e.g., <code>~39 pcs</code> or <code>7 loose pkts</code>) without messing up your sealed carton count.</li>
-          <li><strong>Carton Breakdown:</strong> Records how many packets/pieces are inside one sealed carton (e.g., <code>50 pcs x 40 pkt = 2,000 pcs/ctn</code>).</li>
+          <li><strong>Sealed Cartons / Sacks:</strong> Shows in <strong>BLUE</strong> when &gt; 0, and <strong>RED</strong> when 0.</li>
+          <li><strong>Loose / Open Stock:</strong> Tracks opened boxes, loose packets, cans, or pieces (e.g., <code>~39 pcs</code> or <code>7 loose pkts</code>).</li>
         </ul>
       </div>
 
       <div class="help-section">
-        <h3>2. Item QR Codes for Cleaners</h3>
+        <h3>2. Deliveries / DO &amp; Automatic Usage Reports</h3>
         <ul>
-          <li>Tap <strong>Item QR</strong> on any item card to generate and print a QR sticker for that item.</li>
-          <li>When cleaners take items out of the caravan, they tap <strong>Scan Item QR</strong> at the top, scan the sticker, and that exact item pops open so they can update the stock immediately.</li>
+          <li><strong>Deliveries / DO:</strong> Dzul logs incoming driver deliveries with DO/invoice numbers, values ($), and slip photos, automatically adding cartons to Live Stock.</li>
+          <li><strong>Usage &amp; History Report:</strong> Automatically tracks every sealed carton opened/used and lets you filter by Daily, Weekly, Fortnightly, Monthly, or Yearly periods.</li>
         </ul>
       </div>
 
       <div class="help-section">
-        <h3>3. Roles &amp; PIN Access</h3>
+        <h3>3. Item QR Codes for Cleaners</h3>
         <ul>
-          <li><strong>Dzul (Admin PIN):</strong> Full access including Delete and JSON Restore.</li>
-          <li><strong>OPS (Cleaner / Ops PIN):</strong> Can view, scan item QR codes, update sealed/loose counts, add items/photos, and export CSV/PDF.</li>
+          <li>Tap <strong>Item QR</strong> on any item card to print a sticker, and cleaners tap <strong>Scan Item QR</strong> to jump directly to that item and update stock.</li>
         </ul>
       </div>
     </div>
@@ -749,6 +1008,8 @@
       userLabel: sessionStorage.getItem("caravan_user") || "",
       pinBuffer: "",
       items: [],
+      deliveries: [],
+      logs: [],
       qrScanner: null,
       activeQrItem: null
     };
@@ -798,6 +1059,24 @@
       });
     });
 
+    // Tab Navigation
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const target = btn.dataset.tab;
+        document.getElementById("view-stock").style.display = target === "stock" ? "block" : "none";
+        document.getElementById("view-deliveries").style.display = target === "deliveries" ? "block" : "none";
+        document.getElementById("view-usage").style.display = target === "usage" ? "block" : "none";
+        if (target === "deliveries") fetchDeliveries();
+        if (target === "usage") {
+          fetchDeliveries();
+          fetchLogs();
+        }
+      });
+    });
+
+    // PIN Login
     const pinOverlay = document.getElementById("pin-overlay");
     const pinDots = Array.from(document.querySelectorAll(".pin-dot"));
     const pinStatus = document.getElementById("pin-status");
@@ -812,8 +1091,11 @@
       sessionStorage.setItem("caravan_role", state.role);
       sessionStorage.setItem("caravan_user", state.userLabel);
       document.getElementById("role-badge").textContent = state.userLabel;
+      document.getElementById("btn-open-delivery-modal").style.display = role === "ADMIN" ? "inline-block" : "none";
       pinOverlay.style.display = "none";
       fetchItems();
+      fetchDeliveries();
+      fetchLogs();
     }
 
     function lockApp() {
@@ -895,6 +1177,7 @@
       return { status: "ok", label: `Exp ${expiryDateStr.slice(0, 10)}`, pillClass: "pill-ok" };
     }
 
+    // Fetch Data
     async function fetchItems() {
       try {
         const res = await fetch(`${WORKER_URL}/api/items`, { headers: apiHeaders() });
@@ -913,6 +1196,29 @@
       } catch (err) {
         showToast("Error loading items from Cloudflare Worker", true);
       }
+    }
+
+    async function fetchDeliveries() {
+      try {
+        const res = await fetch(`${WORKER_URL}/api/deliveries`, { headers: apiHeaders() });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          state.deliveries = Array.isArray(data.deliveries) ? data.deliveries : [];
+          renderDeliveries();
+          renderUsageReport();
+        }
+      } catch (_) {}
+    }
+
+    async function fetchLogs() {
+      try {
+        const res = await fetch(`${WORKER_URL}/api/logs`, { headers: apiHeaders() });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          state.logs = Array.isArray(data.logs) ? data.logs : [];
+          renderUsageReport();
+        }
+      } catch (_) {}
     }
 
     function populateCategoryOptions() {
@@ -1087,6 +1393,279 @@
       renderItems();
     });
 
+    // Deliveries / DO Rendering & Form (Dzul Only)
+    function renderDeliveries() {
+      const tbody = document.getElementById("deliveries-tbody");
+      const isAdmin = state.role === "ADMIN";
+      const totalCartons = state.deliveries.reduce((s, d) => s + (Number(d.cartons_in) || 0), 0);
+      const totalVal = state.deliveries.reduce((s, d) => s + (Number(d.total_value) || 0), 0);
+
+      document.getElementById("stat-del-count").textContent = state.deliveries.length;
+      document.getElementById("stat-del-cartons").textContent = totalCartons;
+      document.getElementById("stat-del-value").textContent = `$${totalVal.toFixed(2)}`;
+
+      if (state.deliveries.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:22px; color:var(--text-muted);">No driver deliveries / DOs logged yet.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = state.deliveries.map((d) => {
+        const slipHtml = d.do_photo_url
+          ? `<a href="${escapeAttr(d.do_photo_url)}" target="_blank" rel="noopener" style="color:var(--accent); font-weight:700;">View Slip</a>`
+          : `<span style="color:var(--text-muted);">-</span>`;
+        return `
+          <tr>
+            <td>${escapeHtml((d.delivery_date || "").slice(0, 10))}</td>
+            <td><strong>${escapeHtml(d.supplier || "-")}</strong><br><span style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(d.do_number || "No DO#")}</span></td>
+            <td>${escapeHtml(d.item_name)}</td>
+            <td style="color:#38bdf8; font-weight:700;">+${Number(d.cartons_in) || 0}</td>
+            <td>$${(Number(d.total_value) || 0).toFixed(2)}</td>
+            <td>${slipHtml}</td>
+            <td>${escapeHtml(d.notes || "-")}</td>
+            <td class="no-print">${isAdmin ? `<button class="btn-danger btn-sm" onclick="deleteDelivery('${escapeAttr(d.id)}')">Delete</button>` : "-"}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("btn-open-delivery-modal").addEventListener("click", () => {
+      if (state.role !== "ADMIN") return;
+      document.getElementById("delivery-form").reset();
+      document.getElementById("del-date").value = todayStamp();
+      document.getElementById("del-cartons").value = 1;
+      document.getElementById("del-value").value = "0.00";
+      document.getElementById("del-auto-add").checked = true;
+
+      const sel = document.getElementById("del-item-select");
+      sel.innerHTML = `<option value="">-- Choose Caravan Item --</option>` +
+        state.items.map(it => `<option value="${escapeAttr(it.id)}">${escapeHtml(it.item_name)} (Current Sealed: ${Number(it.sealed_qty) || 0})</option>`).join("");
+      openModal("modal-delivery");
+    });
+
+    document.getElementById("delivery-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (state.role !== "ADMIN") {
+        showToast("Only Dzul can log deliveries", true);
+        return;
+      }
+      const btn = document.getElementById("btn-save-delivery");
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+
+      try {
+        let doPhotoUrl = "";
+        const fileInput = document.getElementById("del-photo");
+        if (fileInput.files && fileInput.files[0]) {
+          doPhotoUrl = await uploadPhoto(fileInput.files[0]);
+        }
+
+        const payload = {
+          delivery_date: document.getElementById("del-date").value,
+          do_number: document.getElementById("del-do-number").value.trim(),
+          supplier: document.getElementById("del-supplier").value.trim(),
+          item_id: document.getElementById("del-item-select").value,
+          cartons_in: Number(document.getElementById("del-cartons").value) || 0,
+          total_value: Number(document.getElementById("del-value").value) || 0,
+          auto_add: document.getElementById("del-auto-add").checked,
+          do_photo_url: doPhotoUrl,
+          notes: document.getElementById("del-notes").value.trim()
+        };
+
+        const res = await fetch(`${WORKER_URL}/api/deliveries`, {
+          method: "POST",
+          headers: apiHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || "Failed to log delivery");
+
+        await closeModal("modal-delivery");
+        await Promise.all([fetchItems(), fetchDeliveries(), fetchLogs()]);
+        showToast("Delivery logged");
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Save Delivery";
+      }
+    });
+
+    window.deleteDelivery = async function(id) {
+      if (state.role !== "ADMIN") return;
+      if (!confirm("Delete this delivery record?")) return;
+      try {
+        const res = await fetch(`${WORKER_URL}/api/deliveries?id=${encodeURIComponent(id)}`, {
+          method: "DELETE",
+          headers: apiHeaders()
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || "Delete failed");
+        await fetchDeliveries();
+        showToast("Delivery record deleted");
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+
+    // Usage & History Period Filtering
+    function isDateInPeriod(dateStr, period) {
+      if (!dateStr || period === "all") return true;
+      const d = new Date(dateStr);
+      if (Number.isNaN(d.getTime())) return false;
+      const now = new Date();
+      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+      if (period === "daily") return d >= startOfToday;
+      if (period === "weekly") return d >= new Date(startOfToday.getTime() - 6 * 86400000);
+      if (period === "fortnightly") return d >= new Date(startOfToday.getTime() - 13 * 86400000);
+      if (period === "monthly") return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+      if (period === "yearly") return d.getFullYear() === now.getFullYear();
+      return true;
+    }
+
+    function getPeriodData() {
+      const period = document.getElementById("usage-period").value;
+      const filteredLogs = state.logs.filter(l => isDateInPeriod(l.logged_at, period));
+      const filteredDeliveries = state.deliveries.filter(d => isDateInPeriod(d.delivery_date, period));
+      return { period, filteredLogs, filteredDeliveries };
+    }
+
+    function renderUsageReport() {
+      const { filteredLogs, filteredDeliveries } = getPeriodData();
+
+      let totalUsed = 0;
+      let totalIn = 0;
+      const totalVal = filteredDeliveries.reduce((s, d) => s + (Number(d.total_value) || 0), 0);
+
+      const perItem = new Map();
+      state.items.forEach(it => {
+        perItem.set(it.item_name, {
+          item_name: it.item_name,
+          used: 0,
+          delivered: 0,
+          current_sealed: Number(it.sealed_qty) || 0,
+          loose: it.loose_status === "None" ? "None" : (it.loose_notes || it.loose_status)
+        });
+      });
+
+      filteredLogs.forEach(l => {
+        const diff = Number(l.sealed_diff) || 0;
+        if (!perItem.has(l.item_name)) {
+          perItem.set(l.item_name, {
+            item_name: l.item_name,
+            used: 0,
+            delivered: 0,
+            current_sealed: Number(l.sealed_after) || 0,
+            loose: l.loose_snapshot || "None"
+          });
+        }
+        const rec = perItem.get(l.item_name);
+        if (diff < 0) {
+          const usedQty = Math.abs(diff);
+          totalUsed += usedQty;
+          rec.used += usedQty;
+        } else if (diff > 0 && l.action_type === "DELIVERY_IN") {
+          totalIn += diff;
+          rec.delivered += diff;
+        }
+      });
+
+      document.getElementById("stat-period-used").textContent = totalUsed;
+      document.getElementById("stat-period-in").textContent = totalIn;
+      document.getElementById("stat-period-val").textContent = `$${totalVal.toFixed(2)}`;
+      document.getElementById("stat-period-events").textContent = filteredLogs.length;
+
+      const summaryRows = Array.from(perItem.values()).filter(r => r.used > 0 || r.delivered > 0 || r.current_sealed >= 0);
+      const sumTbody = document.getElementById("usage-summary-tbody");
+      sumTbody.innerHTML = summaryRows.map(r => `
+        <tr>
+          <td><strong>${escapeHtml(r.item_name)}</strong></td>
+          <td style="color:${r.used > 0 ? "var(--warn)" : "var(--text-muted)"}; font-weight:700;">${r.used}</td>
+          <td style="color:${r.delivered > 0 ? "#38bdf8" : "var(--text-muted)"}; font-weight:700;">${r.delivered}</td>
+          <td class="${r.current_sealed === 0 ? "sealed-zero" : "sealed-positive"}" style="font-weight:800;">${r.current_sealed}</td>
+          <td>${escapeHtml(r.loose)}</td>
+        </tr>
+      `).join("");
+
+      const logsTbody = document.getElementById("usage-logs-tbody");
+      if (filteredLogs.length === 0) {
+        logsTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:20px; color:var(--text-muted);">No stock movements recorded in this period yet.</td></tr>`;
+        return;
+      }
+
+      logsTbody.innerHTML = filteredLogs.map(l => {
+        const dt = l.logged_at ? new Date(l.logged_at).toLocaleString() : "-";
+        const diff = Number(l.sealed_diff) || 0;
+        const diffBadge = diff < 0
+          ? `<span class="pill pill-warn">${diff} ctn</span>`
+          : (diff > 0 ? `<span class="pill pill-blue">+${diff} ctn</span>` : `<span class="pill">Loose edit</span>`);
+        return `
+          <tr>
+            <td style="white-space:nowrap;">${escapeHtml(dt)}</td>
+            <td>${escapeHtml(l.action_type || "ADJUST")} ${diffBadge}</td>
+            <td><strong>${escapeHtml(l.item_name)}</strong></td>
+            <td>${Number(l.sealed_before) || 0} &rarr; <strong>${Number(l.sealed_after) || 0}</strong></td>
+            <td>${escapeHtml(l.loose_snapshot || "None")}</td>
+            <td>${escapeHtml(l.notes || "-")}</td>
+            <td>${escapeHtml(l.updated_by || "Dzul")}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("usage-period").addEventListener("change", renderUsageReport);
+
+    document.getElementById("btn-export-usage-csv").addEventListener("click", () => {
+      const { period, filteredLogs } = getPeriodData();
+      const headers = ["logged_at", "action_type", "item_name", "sealed_before", "sealed_after", "sealed_diff", "loose_snapshot", "notes", "updated_by"];
+      const csvLines = [
+        headers.join(","),
+        ...filteredLogs.map(r => headers.map(h => `"${String(r[h] ?? "").replace(/"/g, '""')}"`).join(",")),
+        `"${TRADEMARK_TEXT}"`
+      ];
+      downloadFile(`caravan-usage-${period}-${todayStamp()}.csv`, csvLines.join("\n"), "text/csv;charset=utf-8;");
+      showToast("Usage CSV exported");
+    });
+
+    document.getElementById("btn-export-usage-pdf").addEventListener("click", () => {
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        showToast("PDF library still loading, try again", true);
+        return;
+      }
+      const { period, filteredLogs } = getPeriodData();
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: "landscape" });
+      doc.setFontSize(14);
+      doc.text(`Caravan Usage & History Report (${period.toUpperCase()} - ${todayStamp()})`, 14, 15);
+
+      const rows = filteredLogs.map(l => [
+        l.logged_at ? new Date(l.logged_at).toLocaleString() : "-",
+        l.action_type || "",
+        l.item_name || "",
+        `${l.sealed_before ?? 0} -> ${l.sealed_after ?? 0}`,
+        String(l.sealed_diff ?? 0),
+        l.loose_snapshot || "None",
+        l.updated_by || "Dzul"
+      ]);
+
+      doc.autoTable({
+        startY: 22,
+        head: [["Date & Time", "Type", "Item Name", "Sealed Change", "Diff", "Loose Snapshot", "By"]],
+        body: rows,
+        styles: { fontSize: 8 },
+        didDrawPage: (data) => {
+          const pageHeight = doc.internal.pageSize.getHeight();
+          doc.setFontSize(9);
+          doc.setTextColor(110);
+          doc.text(TRADEMARK_TEXT, data.settings.margin.left, pageHeight - 8);
+        }
+      });
+
+      doc.save(`caravan-usage-${period}-${todayStamp()}.pdf`);
+      showToast("Usage PDF exported");
+    });
+
+    // Photo auto-compression
     function compressImageFile(file, maxWidth = 800, quality = 0.78) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -1136,6 +1715,7 @@
       return data.photo_url;
     }
 
+    // Add / Edit / Delete Item
     document.getElementById("btn-add-item").addEventListener("click", () => {
       document.getElementById("item-modal-title").textContent = "Add Caravan Item";
       document.getElementById("item-form").reset();
@@ -1214,7 +1794,7 @@
         if (!res.ok || !data.ok) throw new Error(data.error || "Failed to save item");
 
         await closeModal("modal-item");
-        await fetchItems();
+        await Promise.all([fetchItems(), fetchLogs()]);
         showToast(id ? "Stock updated" : "Item added");
       } catch (err) {
         showToast(err.message, true);
@@ -1245,6 +1825,7 @@
       }
     };
 
+    // Item QR Generator & Scanner
     window.openItemQr = function(id) {
       const item = state.items.find(x => String(x.id) === String(id));
       if (!item) return;
@@ -1325,6 +1906,7 @@
       }
     });
 
+    // Live Stock CSV, PDF, JSON Backup & Restore
     document.getElementById("btn-data-tools").addEventListener("click", () => openModal("modal-data"));
     document.getElementById("btn-help").addEventListener("click", () => openModal("modal-help"));
 
@@ -1398,10 +1980,12 @@
         exported_by: state.userLabel || "Dzul",
         crafted_by: TRADEMARK_TEXT,
         total_items: state.items.length,
-        items: state.items
+        items: state.items,
+        deliveries: state.deliveries,
+        logs: state.logs
       };
-      downloadFile(`caravan-backup-${todayStamp()}.json`, JSON.stringify(backup, null, 2), "application/json");
-      showToast("JSON backup downloaded");
+      downloadFile(`caravan-full-backup-${todayStamp()}.json`, JSON.stringify(backup, null, 2), "application/json");
+      showToast("Full JSON backup downloaded");
     });
 
     document.getElementById("btn-run-restore").addEventListener("click", async () => {
