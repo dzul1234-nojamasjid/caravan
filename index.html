@@ -157,7 +157,7 @@
     .key-btn { padding: 15px 0; font-size: 1.2rem; font-weight: 700; border-radius: 12px; background: var(--bg-card); }
     .pin-status { min-height: 20px; font-size: 0.85rem; color: var(--danger); margin-top: 4px; }
 
-    .app-shell { max-width: 1280px; margin: 0 auto; padding: 14px 16px 60px; }
+    .app-shell { max-width: 1280px; margin: 0 auto; padding: 14px 16px 36px; }
 
     header.topbar {
       display: flex;
@@ -297,6 +297,8 @@
 
     .stock-box-label { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
     .stock-box-val { font-size: 0.98rem; font-weight: 800; color: var(--text-main); margin-top: 1px; }
+    .sealed-zero { color: #ef4444; }
+    .sealed-positive { color: #38bdf8; }
 
     .meta-list { font-size: 0.84rem; color: var(--text-muted); margin-top: 6px; }
     .meta-list div { margin-bottom: 4px; }
@@ -309,6 +311,15 @@
       padding: 10px 14px 14px;
       border-top: 1px solid var(--border);
       background: rgba(0, 0, 0, 0.12);
+    }
+
+    footer.app-footer {
+      margin-top: 28px;
+      padding: 14px 16px;
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      border-top: 1px solid var(--border);
     }
 
     .modal-backdrop {
@@ -396,6 +407,14 @@
     .help-section h3 { font-size: 0.95rem; color: var(--accent); margin-bottom: 4px; }
     .help-section p, .help-section li { font-size: 0.88rem; color: var(--text-muted); }
     .help-section ul { padding-left: 18px; margin-top: 4px; }
+
+    @media print {
+      body { background: #ffffff; color: #111827; }
+      header.topbar, .filter-bar, .item-actions, #pin-overlay, .modal-backdrop, .toast { display: none !important; }
+      .item-card { background: #ffffff; color: #111827; border: 1px solid #d1d5db; break-inside: avoid; }
+      .stock-split { background: #f9fafb; border-color: #d1d5db; }
+      footer.app-footer::after { content: " — Caravan Inventory System"; }
+    }
   </style>
 </head>
 <body>
@@ -431,6 +450,7 @@
       </div>
 
       <div class="pin-status" id="pin-status"></div>
+      <div style="margin-top:14px; font-size:0.78rem; color:var(--text-muted);">Crafted by dzul art</div>
     </div>
   </div>
 
@@ -465,7 +485,7 @@
       </div>
       <div class="stat-card">
         <div class="stat-label">Untouched Sealed Cartons/Sacks</div>
-        <div class="stat-value" id="stat-sealed-qty" style="color:var(--accent);">0</div>
+        <div class="stat-value" id="stat-sealed-qty" style="color:#38bdf8;">0</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">Items With Loose Stock</div>
@@ -492,6 +512,7 @@
       <select id="filter-stock-state">
         <option value="all">All Stock States</option>
         <option value="sealed_only">Has Sealed Cartons (&gt;0)</option>
+        <option value="sealed_zero">0 Sealed Cartons (Red)</option>
         <option value="has_loose">Has Loose / Open Stock</option>
         <option value="low_loose">Low / Almost Empty Loose</option>
       </select>
@@ -508,6 +529,11 @@
 
     <!-- Inventory Grid -->
     <main id="items-grid" class="items-grid"></main>
+
+    <!-- Trademark Footer -->
+    <footer class="app-footer" id="app-footer">
+      Crafted by dzul art
+    </footer>
   </div>
 
   <!-- MODAL 1: ADD / EDIT ITEM -->
@@ -626,6 +652,7 @@
           <div id="qr-code-target"></div>
           <div id="qr-label-title" style="font-weight:800; font-size:1rem;"></div>
           <div id="qr-label-sub" style="font-size:0.78rem; color:#4b5563;"></div>
+          <div style="font-size:0.72rem; color:#6b7280; margin-top:4px;">Crafted by dzul art</div>
         </div>
 
         <div style="display:flex; gap:8px; justify-content:flex-end;">
@@ -687,7 +714,7 @@
       <div class="help-section">
         <h3>1. Sealed Cartons vs. Loose / Open Stock</h3>
         <ul>
-          <li><strong>Sealed Cartons / Sacks:</strong> Only count untouched, unopened cartons or sacks.</li>
+          <li><strong>Sealed Cartons / Sacks:</strong> Only count untouched, unopened cartons or sacks. Shows in <strong>BLUE</strong> when &gt; 0, and <strong>RED</strong> when 0.</li>
           <li><strong>Loose / Open Stock:</strong> Tracks opened boxes, loose packets, cans, or pieces (e.g., <code>~39 pcs</code> or <code>7 loose pkts</code>) without messing up your sealed carton count.</li>
           <li><strong>Carton Breakdown:</strong> Records how many packets/pieces are inside one sealed carton (e.g., <code>50 pcs x 40 pkt = 2,000 pcs/ctn</code>).</li>
         </ul>
@@ -715,6 +742,7 @@
 
   <script>
     const WORKER_URL = "https://caravan.dzul1234.workers.dev";
+    const TRADEMARK_TEXT = "Crafted by dzul art";
 
     const state = {
       role: sessionStorage.getItem("caravan_role") || "",
@@ -725,7 +753,6 @@
       activeQrItem: null
     };
 
-    // Theme handling
     const themeSelect = document.getElementById("theme-select");
     const savedTheme = localStorage.getItem("caravan_theme") || "green";
     applyTheme(savedTheme);
@@ -737,7 +764,6 @@
     }
     themeSelect.addEventListener("change", (e) => applyTheme(e.target.value));
 
-    // Toast & Modals
     function showToast(msg, isError = false) {
       const el = document.getElementById("toast");
       el.textContent = msg;
@@ -772,7 +798,6 @@
       });
     });
 
-    // PIN Login
     const pinOverlay = document.getElementById("pin-overlay");
     const pinDots = Array.from(document.querySelectorAll(".pin-dot"));
     const pinStatus = document.getElementById("pin-status");
@@ -854,7 +879,6 @@
       setAuthenticatedRole(state.role, state.userLabel);
     }
 
-    // API & Expiry Helpers
     function apiHeaders(extra = {}) {
       return { "X-Role": state.role, ...extra };
     }
@@ -913,6 +937,7 @@
         const looseStatus = item.loose_status || "None";
 
         if (stockState === "sealed_only" && sealed <= 0) return false;
+        if (stockState === "sealed_zero" && sealed > 0) return false;
         if (stockState === "has_loose" && looseStatus === "None") return false;
         if (stockState === "low_loose" && looseStatus !== "Low") return false;
 
@@ -952,7 +977,9 @@
       });
 
       document.getElementById("stat-total-items").textContent = totalItems;
-      document.getElementById("stat-sealed-qty").textContent = sealedTotal;
+      const sealedStat = document.getElementById("stat-sealed-qty");
+      sealedStat.textContent = sealedTotal;
+      sealedStat.style.color = sealedTotal > 0 ? "#38bdf8" : "#ef4444";
       document.getElementById("stat-loose-items").textContent = looseItemsCount;
       document.getElementById("stat-exp-soon").textContent = soonCount;
       document.getElementById("stat-expired").textContent = expiredCount;
@@ -974,6 +1001,7 @@
       grid.innerHTML = list.map((item) => {
         const exp = getExpiryInfo(item.expiry_date);
         const sealed = Number(item.sealed_qty) || 0;
+        const sealedClass = sealed === 0 ? "sealed-zero" : "sealed-positive";
         const looseStatus = item.loose_status || "None";
         const looseDisplay = looseStatus === "None"
           ? "None"
@@ -1014,7 +1042,7 @@
                 <div class="stock-split">
                   <div>
                     <div class="stock-box-label">Sealed Cartons/Sacks</div>
-                    <div class="stock-box-val">${sealed}</div>
+                    <div class="stock-box-val ${sealedClass}">${sealed}</div>
                   </div>
                   <div>
                     <div class="stock-box-label">Loose / Open</div>
@@ -1059,7 +1087,6 @@
       renderItems();
     });
 
-    // Photo auto-compression
     function compressImageFile(file, maxWidth = 800, quality = 0.78) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -1109,7 +1136,6 @@
       return data.photo_url;
     }
 
-    // Add / Edit / Delete Item
     document.getElementById("btn-add-item").addEventListener("click", () => {
       document.getElementById("item-modal-title").textContent = "Add Caravan Item";
       document.getElementById("item-form").reset();
@@ -1219,7 +1245,6 @@
       }
     };
 
-    // Item-Level QR Code Generator & Camera Scanner
     window.openItemQr = function(id) {
       const item = state.items.find(x => String(x.id) === String(id));
       if (!item) return;
@@ -1247,13 +1272,14 @@
       if (!state.activeQrItem) return;
       const img = document.querySelector("#qr-code-target img");
       const src = img ? img.src : "";
-      const win = window.open("", "_blank", "width=360,height=440");
+      const win = window.open("", "_blank", "width=360,height=460");
       win.document.write(`
         <html><body style="font-family:sans-serif;text-align:center;padding:24px;">
           <h3 style="margin-bottom:6px;">${escapeHtml(state.activeQrItem.item_name)}</h3>
           <p style="margin-top:0;color:#444;font-size:13px;">${escapeHtml(state.activeQrItem.bin_code || "")} • ${escapeHtml(state.activeQrItem.storage_spot || "")}</p>
           ${src ? `<img src="${src}" style="width:190px;height:190px;" />` : ""}
           <p style="font-size:11px;color:#666;margin-top:8px;">Scan with Caravan Inventory to update stock</p>
+          <p style="font-size:10px;color:#666;margin-top:14px;border-top:1px solid #e5e7eb;padding-top:8px;">${TRADEMARK_TEXT}</p>
         </body></html>
       `);
       win.document.close();
@@ -1299,7 +1325,6 @@
       }
     });
 
-    // CSV, PDF, JSON Backup & Restore
     document.getElementById("btn-data-tools").addEventListener("click", () => openModal("modal-data"));
     document.getElementById("btn-help").addEventListener("click", () => openModal("modal-help"));
 
@@ -1322,7 +1347,8 @@
       ];
       const csvLines = [
         headers.join(","),
-        ...rows.map(r => headers.map(h => `"${String(r[h] ?? "").replace(/"/g, '""')}"`).join(","))
+        ...rows.map(r => headers.map(h => `"${String(r[h] ?? "").replace(/"/g, '""')}"`).join(",")),
+        `"${TRADEMARK_TEXT}"`
       ];
       downloadFile(`caravan-store-check-${todayStamp()}.csv`, csvLines.join("\n"), "text/csv;charset=utf-8;");
       showToast("CSV exported");
@@ -1353,7 +1379,13 @@
         startY: 22,
         head: [["Item Name", "Category", "Bin", "Sealed Ctns", "Loose / Open", "Pack Spec", "Expiry", "Notes"]],
         body: rows,
-        styles: { fontSize: 8 }
+        styles: { fontSize: 8 },
+        didDrawPage: (data) => {
+          const pageHeight = doc.internal.pageSize.getHeight();
+          doc.setFontSize(9);
+          doc.setTextColor(110);
+          doc.text(TRADEMARK_TEXT, data.settings.margin.left, pageHeight - 8);
+        }
       });
 
       doc.save(`caravan-store-check-${todayStamp()}.pdf`);
@@ -1364,6 +1396,7 @@
       const backup = {
         exported_at: new Date().toISOString(),
         exported_by: state.userLabel || "Dzul",
+        crafted_by: TRADEMARK_TEXT,
         total_items: state.items.length,
         items: state.items
       };
