@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Caravan Inventory System</title>
+  <title>Caravan &amp; Staircase Inventory System</title>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
@@ -228,7 +228,7 @@
 
     .filter-bar {
       display: grid;
-      grid-template-columns: 2fr repeat(3, 1fr) auto;
+      grid-template-columns: 2fr repeat(4, 1fr) auto;
       gap: 10px;
       background: var(--bg-surface);
       border: 1px solid var(--border);
@@ -238,8 +238,8 @@
       align-items: center;
     }
 
-    @media (max-width: 900px) { .filter-bar { grid-template-columns: 1fr 1fr; } }
-    @media (max-width: 560px) { .filter-bar { grid-template-columns: 1fr; } }
+    @media (max-width: 1050px) { .filter-bar { grid-template-columns: 1fr 1fr 1fr; } }
+    @media (max-width: 600px) { .filter-bar { grid-template-columns: 1fr; } }
 
     .items-grid {
       display: grid;
@@ -306,6 +306,7 @@
     .pill-warn { background: var(--warn-soft); color: var(--warn); }
     .pill-ok { background: var(--ok-soft); color: var(--ok); }
     .pill-blue { background: rgba(56, 189, 248, 0.16); color: #38bdf8; }
+    .pill-loc { background: rgba(251, 191, 36, 0.16); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.35); }
 
     .stock-split {
       display: grid;
@@ -478,7 +479,7 @@
       .stock-split { background: #f9fafb; border-color: #d1d5db; }
       .table-wrap { background: #ffffff; border: 1px solid #d1d5db; }
       table.data-table th, table.data-table td { color: #111827; border-color: #d1d5db; }
-      footer.app-footer::after { content: " — Caravan Inventory System"; }
+      footer.app-footer::after { content: " — Caravan & Staircase Inventory System"; }
     }
   </style>
 </head>
@@ -487,7 +488,7 @@
   <!-- PIN LOGIN OVERLAY -->
   <div id="pin-overlay">
     <div class="pin-box">
-      <h1>Caravan Inventory</h1>
+      <h1>Caravan &amp; Staircase</h1>
       <p>Enter your 6-digit PIN to unlock</p>
 
       <div class="pin-dots" id="pin-dots">
@@ -523,7 +524,7 @@
   <div class="app-shell">
     <header class="topbar">
       <div class="brand-group">
-        <div class="brand-title">Caravan Inventory</div>
+        <div class="brand-title">Caravan &amp; Staircase Inventory</div>
         <span class="role-badge" id="role-badge">LOCKED</span>
       </div>
 
@@ -559,6 +560,10 @@
           <div class="stat-value" id="stat-total-items">0</div>
         </div>
         <div class="stat-card">
+          <div class="stat-label">Caravan / Staircase Split</div>
+          <div class="stat-value" id="stat-loc-split" style="font-size:1.05rem; margin-top:6px;">0 / 0</div>
+        </div>
+        <div class="stat-card">
           <div class="stat-label">Untouched Sealed Cartons/Sacks</div>
           <div class="stat-value" id="stat-sealed-qty" style="color:#38bdf8;">0</div>
         </div>
@@ -578,6 +583,12 @@
 
       <section class="filter-bar">
         <input type="search" id="search-input" placeholder="Search item name, loose details, bin, notes..." />
+
+        <select id="filter-location">
+          <option value="all">All Locations</option>
+          <option value="Caravan">Caravan</option>
+          <option value="Under-Staircase">Under-Staircase</option>
+        </select>
 
         <select id="filter-category">
           <option value="">All Categories</option>
@@ -657,7 +668,7 @@
       <div class="section-head">
         <div>
           <h2 style="font-size:1.1rem;">Usage &amp; Movement History</h2>
-          <p style="font-size:0.84rem; color:var(--text-muted);">Automatic breakdown of sealed cartons used, deliveries received, and audit trail.</p>
+          <p style="font-size:0.84rem; color:var(--text-muted);">Automatic breakdown of sealed cartons used, deliveries received, transfers, and audit trail.</p>
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;" class="no-print">
           <select id="usage-period" style="width:auto; padding:7px 10px; font-size:0.85rem;">
@@ -698,6 +709,7 @@
           <thead>
             <tr>
               <th>Item Name</th>
+              <th>Location</th>
               <th>Cartons Used (Out)</th>
               <th>Cartons Delivered (In)</th>
               <th>Current Sealed</th>
@@ -737,7 +749,7 @@
   <div class="modal-backdrop" id="modal-item">
     <div class="modal-panel">
       <div class="modal-header">
-        <h2 id="item-modal-title">Add Caravan Item</h2>
+        <h2 id="item-modal-title">Add Inventory Item</h2>
         <button class="btn-sm" data-close="modal-item">X</button>
       </div>
 
@@ -748,20 +760,28 @@
         <div class="form-grid">
           <div class="form-full">
             <label for="item-name">Item Name *</label>
-            <input type="text" id="item-name" required placeholder="e.g., 7oz Paper Hot Cups (White)" />
+            <input type="text" id="item-name" required placeholder="e.g., Marigold Dawn Sweetened Creamer (48x380g)" />
+          </div>
+
+          <div>
+            <label for="item-location">Storage Zone / Location *</label>
+            <select id="item-location" required>
+              <option value="Caravan">Caravan</option>
+              <option value="Under-Staircase">Under-Staircase</option>
+            </select>
           </div>
 
           <div>
             <label for="item-category">Category</label>
-            <input type="text" id="item-category" list="category-suggestions" placeholder="e.g., Disposables / Dining" />
+            <input type="text" id="item-category" list="category-suggestions" placeholder="e.g., Food & Beverage" />
             <datalist id="category-suggestions">
+              <option value="Food & Beverage"></option>
               <option value="Cleaning Supplies"></option>
               <option value="Cleaning Equipment"></option>
               <option value="Disposables / Cutlery"></option>
               <option value="Disposables / Dining"></option>
               <option value="Catering & Dining"></option>
               <option value="Trash & Packaging"></option>
-              <option value="Food & Beverage"></option>
               <option value="Tools & Hardware"></option>
               <option value="Electrical & Lighting"></option>
             </datalist>
@@ -769,12 +789,12 @@
 
           <div>
             <label for="item-bin">Bin / Section Code</label>
-            <input type="text" id="item-bin" placeholder="e.g., BIN-01" />
+            <input type="text" id="item-bin" placeholder="e.g., BIN-01 or STAIR-A" />
           </div>
 
           <div>
-            <label for="item-spot">Storage Spot</label>
-            <input type="text" id="item-spot" placeholder="e.g., Caravan Section 3" />
+            <label for="item-spot">Specific Storage Spot</label>
+            <input type="text" id="item-spot" placeholder="e.g., Under-stair shelf 2 / Caravan rack 1" />
           </div>
 
           <div>
@@ -793,12 +813,12 @@
 
           <div>
             <label for="item-loose-notes">Loose Details (pcs / pkts / cans)</label>
-            <input type="text" id="item-loose-notes" placeholder="e.g., ~39 pcs or 7 loose pkts" />
+            <input type="text" id="item-loose-notes" placeholder="e.g., 12 loose tins or ~39 pcs" />
           </div>
 
           <div class="form-full">
             <label for="item-pack-spec">Carton / Pack Breakdown (Optional)</label>
-            <input type="text" id="item-pack-spec" placeholder="e.g., 50 pcs x 40 pkt (2,000 pcs per carton)" />
+            <input type="text" id="item-pack-spec" placeholder="e.g., 48 tins x 380g or 50 pcs x 40 pkt" />
           </div>
 
           <div>
@@ -813,13 +833,70 @@
 
           <div class="form-full">
             <label for="item-notes">Notes</label>
-            <textarea id="item-notes" rows="2" placeholder="Batch codes, condition, remarks..."></textarea>
+            <textarea id="item-notes" rows="2" placeholder="Batch codes, FIFO priority, condition, remarks..."></textarea>
           </div>
         </div>
 
         <div class="modal-footer">
           <button type="button" data-close="modal-item">Cancel</button>
           <button type="submit" class="btn-accent" id="btn-save-item">Save Item</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 1B: TRANSFER BETWEEN CARAVAN & UNDER-STAIRCASE -->
+  <div class="modal-backdrop" id="modal-transfer">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2>Transfer Between Caravan &amp; Staircase</h2>
+        <button class="btn-sm" data-close="modal-transfer">X</button>
+      </div>
+
+      <form id="transfer-form">
+        <input type="hidden" id="tr-item-id" />
+
+        <div class="form-grid">
+          <div class="form-full">
+            <label>Selected Item</label>
+            <div id="tr-item-summary" style="padding:10px 12px; border-radius:10px; background:var(--bg-card); border:1px solid var(--border); font-weight:700;"></div>
+          </div>
+
+          <div>
+            <label>Current Location</label>
+            <input type="text" id="tr-from-loc" readonly />
+          </div>
+
+          <div>
+            <label for="tr-to-loc">Move To Location *</label>
+            <select id="tr-to-loc" required>
+              <option value="Under-Staircase">Under-Staircase</option>
+              <option value="Caravan">Caravan</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="tr-mode">Transfer Type</label>
+            <select id="tr-mode">
+              <option value="partial_sealed">Move Specific Sealed Cartons</option>
+              <option value="full_move">Move Entire Row / Switch Location</option>
+            </select>
+          </div>
+
+          <div id="tr-cartons-wrap">
+            <label for="tr-cartons">Sealed Cartons to Transfer</label>
+            <input type="number" id="tr-cartons" min="1" value="1" />
+          </div>
+
+          <div class="form-full">
+            <label for="tr-notes">Transfer Note (Optional)</label>
+            <input type="text" id="tr-notes" placeholder="e.g., FIFO stock for kitchen / overflow to caravan" />
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" data-close="modal-transfer">Cancel</button>
+          <button type="submit" class="btn-accent" id="btn-run-transfer">Confirm Transfer</button>
         </div>
       </form>
     </div>
@@ -847,11 +924,11 @@
 
           <div class="form-full">
             <label for="del-supplier">Supplier / Vendor Name</label>
-            <input type="text" id="del-supplier" placeholder="e.g., Lotte / Sinar Packaging" />
+            <input type="text" id="del-supplier" placeholder="e.g., Marigold / Sinar Packaging" />
           </div>
 
           <div class="form-full">
-            <label for="del-item-select">Select Caravan Item *</label>
+            <label for="del-item-select">Select Item *</label>
             <select id="del-item-select" required></select>
           </div>
 
@@ -906,7 +983,7 @@
 
       <div id="qr-generator-panel" style="display:none;">
         <p style="font-size:0.85rem; color:var(--text-muted);">
-          Print and stick this QR code onto the item's carton or shelf so cleaners can scan it when taking stock out.
+          Print and stick this QR code onto the item's carton or shelf so helpers can scan it when taking stock out.
         </p>
 
         <div class="qr-preview-box">
@@ -933,7 +1010,7 @@
 
       <div class="help-section">
         <h3>Store Check Exports &amp; Full Backup</h3>
-        <p>Download clean reports showing untouched sealed cartons separately from loose/open stock.</p>
+        <p>Download clean reports showing untouched sealed cartons separately from loose/open stock and storage location.</p>
         <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
           <button type="button" class="btn-accent btn-sm" id="btn-export-csv">Export Live Stock CSV</button>
           <button type="button" class="btn-accent btn-sm" id="btn-export-pdf">Export Live Stock PDF</button>
@@ -968,30 +1045,30 @@
   <div class="modal-backdrop" id="modal-help">
     <div class="modal-panel">
       <div class="modal-header">
-        <h2>Caravan Store Check Help</h2>
+        <h2>Caravan &amp; Staircase Help</h2>
         <button class="btn-sm" data-close="modal-help">X</button>
       </div>
 
       <div class="help-section">
-        <h3>1. Sealed Cartons vs. Loose / Open Stock</h3>
+        <h3>1. Caravan vs. Under-Staircase &amp; Transfers</h3>
+        <ul>
+          <li>Filter by <strong>Caravan</strong> or <strong>Under-Staircase</strong> in Live Stock.</li>
+          <li>Use <strong>Transfer</strong> on any item card to switch its zone or move specific sealed cartons between spots (e.g., keeping earlier-expiry milk in Under-Staircase and sending later-expiry reserve cartons to Caravan).</li>
+        </ul>
+      </div>
+
+      <div class="help-section">
+        <h3>2. Sealed Cartons vs. Loose / Open Stock</h3>
         <ul>
           <li><strong>Sealed Cartons / Sacks:</strong> Shows in <strong>BLUE</strong> when &gt; 0, and <strong>RED</strong> when 0.</li>
-          <li><strong>Loose / Open Stock:</strong> Tracks opened boxes, loose packets, cans, or pieces (e.g., <code>~39 pcs</code> or <code>7 loose pkts</code>).</li>
+          <li><strong>Loose / Open Stock:</strong> Tracks opened boxes, loose packets, cans, or pieces (e.g., <code>12 loose tins</code> or <code>~39 pcs</code>).</li>
         </ul>
       </div>
 
       <div class="help-section">
-        <h3>2. Deliveries / DO &amp; Automatic Usage Reports</h3>
+        <h3>3. Deliveries / DO, Reports &amp; QR Codes</h3>
         <ul>
-          <li><strong>Deliveries / DO:</strong> Dzul logs incoming driver deliveries with DO/invoice numbers, values ($), and slip photos, automatically adding cartons to Live Stock.</li>
-          <li><strong>Usage &amp; History Report:</strong> Automatically tracks every sealed carton opened/used and lets you filter by Daily, Weekly, Fortnightly, Monthly, or Yearly periods.</li>
-        </ul>
-      </div>
-
-      <div class="help-section">
-        <h3>3. Item QR Codes for Cleaners</h3>
-        <ul>
-          <li>Tap <strong>Item QR</strong> on any item card to print a sticker, and cleaners tap <strong>Scan Item QR</strong> to jump directly to that item and update stock.</li>
+          <li>Log incoming DOs in <strong>Deliveries / DO</strong>, review movements in <strong>Usage &amp; History Report</strong>, and print/scan QR labels per item.</li>
         </ul>
       </div>
     </div>
@@ -1165,6 +1242,15 @@
       return { "X-Role": state.role, ...extra };
     }
 
+    function normalizeLocation(item) {
+      const raw = String(item?.location || "").trim();
+      if (raw === "Under-Staircase" || raw.toLowerCase().includes("stair")) return "Under-Staircase";
+      if (raw === "Caravan" || raw.toLowerCase().includes("caravan")) return "Caravan";
+      const spot = String(item?.storage_spot || "").toLowerCase();
+      if (spot.includes("stair")) return "Under-Staircase";
+      return "Caravan";
+    }
+
     function getExpiryInfo(expiryDateStr) {
       if (!expiryDateStr) return { status: "none", label: "No expiry", pillClass: "" };
       const today = new Date();
@@ -1190,7 +1276,10 @@
           showToast(data.error || "Failed to load inventory", true);
           return;
         }
-        state.items = Array.isArray(data.items) ? data.items : [];
+        state.items = (Array.isArray(data.items) ? data.items : []).map(it => ({
+          ...it,
+          location: normalizeLocation(it)
+        }));
         populateCategoryOptions();
         renderAll();
       } catch (err) {
@@ -1232,11 +1321,14 @@
 
     function getFilteredItems() {
       const q = document.getElementById("search-input").value.trim().toLowerCase();
+      const loc = document.getElementById("filter-location").value;
       const cat = document.getElementById("filter-category").value;
       const stockState = document.getElementById("filter-stock-state").value;
       const expFilter = document.getElementById("filter-expiry").value;
 
       return state.items.filter((item) => {
+        const itemLoc = normalizeLocation(item);
+        if (loc !== "all" && itemLoc !== loc) return false;
         if (cat && item.category !== cat) return false;
 
         const sealed = Number(item.sealed_qty) || 0;
@@ -1256,6 +1348,7 @@
           const hay = [
             item.id,
             item.item_name,
+            itemLoc,
             item.category,
             item.storage_spot,
             item.bin_code,
@@ -1271,6 +1364,8 @@
 
     function renderStats() {
       const totalItems = state.items.length;
+      const caravanCount = state.items.filter(i => normalizeLocation(i) === "Caravan").length;
+      const stairCount = state.items.filter(i => normalizeLocation(i) === "Under-Staircase").length;
       const sealedTotal = state.items.reduce((sum, i) => sum + (Number(i.sealed_qty) || 0), 0);
       const looseItemsCount = state.items.filter(i => (i.loose_status || "None") !== "None").length;
       let soonCount = 0;
@@ -1283,6 +1378,7 @@
       });
 
       document.getElementById("stat-total-items").textContent = totalItems;
+      document.getElementById("stat-loc-split").textContent = `${caravanCount} / ${stairCount}`;
       const sealedStat = document.getElementById("stat-sealed-qty");
       sealedStat.textContent = sealedTotal;
       sealedStat.style.color = sealedTotal > 0 ? "#38bdf8" : "#ef4444";
@@ -1297,7 +1393,7 @@
 
       if (list.length === 0) {
         grid.innerHTML = `<div class="stat-card" style="grid-column:1/-1; text-align:center; padding:28px;">
-          No matching caravan items found.
+          No matching inventory items found.
         </div>`;
         return;
       }
@@ -1305,6 +1401,7 @@
       const isAdmin = state.role === "ADMIN";
 
       grid.innerHTML = list.map((item) => {
+        const loc = normalizeLocation(item);
         const exp = getExpiryInfo(item.expiry_date);
         const sealed = Number(item.sealed_qty) || 0;
         const sealedClass = sealed === 0 ? "sealed-zero" : "sealed-positive";
@@ -1340,6 +1437,7 @@
                 </div>
 
                 <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                  <span class="pill pill-loc">${escapeHtml(loc)}</span>
                   <span class="pill" style="background:var(--bg-surface); color:var(--text-muted);">${escapeHtml(item.category || "General")}</span>
                   ${expBadge}
                   ${looseBadge}
@@ -1358,7 +1456,7 @@
 
                 <div class="meta-list">
                   ${item.pack_spec ? `<div><strong>Pack Spec:</strong> ${escapeHtml(item.pack_spec)}</div>` : ""}
-                  <div><strong>Spot:</strong> ${escapeHtml(item.storage_spot || "Unassigned")}</div>
+                  <div><strong>Spot:</strong> ${escapeHtml(item.storage_spot || loc)}</div>
                   ${item.notes ? `<div><strong>Notes:</strong> ${escapeHtml(item.notes)}</div>` : ""}
                   <div style="font-size:0.75rem; margin-top:6px;">By ${escapeHtml(item.updated_by || "Dzul")}</div>
                 </div>
@@ -1367,6 +1465,7 @@
 
             <div class="item-actions">
               <button class="btn-sm" onclick="openEditItem('${escapeAttr(item.id)}')">Edit Stock</button>
+              <button class="btn-sm" onclick="openTransferModal('${escapeAttr(item.id)}')">Transfer</button>
               <button class="btn-sm" onclick="openItemQr('${escapeAttr(item.id)}')">Item QR</button>
               ${isAdmin ? `<button class="btn-danger btn-sm" onclick="deleteItem('${escapeAttr(item.id)}')">Delete</button>` : ""}
             </div>
@@ -1380,17 +1479,155 @@
       renderItems();
     }
 
-    ["search-input", "filter-category", "filter-stock-state", "filter-expiry"].forEach((id) => {
+    ["search-input", "filter-location", "filter-category", "filter-stock-state", "filter-expiry"].forEach((id) => {
       document.getElementById(id).addEventListener("input", renderItems);
       document.getElementById(id).addEventListener("change", renderItems);
     });
 
     document.getElementById("btn-clear-filters").addEventListener("click", () => {
       document.getElementById("search-input").value = "";
+      document.getElementById("filter-location").value = "all";
       document.getElementById("filter-category").value = "";
       document.getElementById("filter-stock-state").value = "all";
       document.getElementById("filter-expiry").value = "all";
       renderItems();
+    });
+
+    // Transfer Between Caravan & Under-Staircase
+    const trModeSelect = document.getElementById("tr-mode");
+    trModeSelect.addEventListener("change", () => {
+      document.getElementById("tr-cartons-wrap").style.display =
+        trModeSelect.value === "partial_sealed" ? "block" : "none";
+    });
+
+    window.openTransferModal = function(id) {
+      const item = state.items.find(x => String(x.id) === String(id));
+      if (!item) return;
+      const fromLoc = normalizeLocation(item);
+      const toLoc = fromLoc === "Caravan" ? "Under-Staircase" : "Caravan";
+      const sealed = Number(item.sealed_qty) || 0;
+
+      document.getElementById("tr-item-id").value = item.id;
+      document.getElementById("tr-item-summary").textContent =
+        `${item.item_name} (Sealed: ${sealed}${item.expiry_date ? ` • Exp ${item.expiry_date.slice(0, 10)}` : ""})`;
+      document.getElementById("tr-from-loc").value = fromLoc;
+      document.getElementById("tr-to-loc").value = toLoc;
+      document.getElementById("tr-mode").value = sealed > 0 ? "partial_sealed" : "full_move";
+      document.getElementById("tr-cartons-wrap").style.display = sealed > 0 ? "block" : "none";
+      const cartonsInput = document.getElementById("tr-cartons");
+      cartonsInput.max = Math.max(1, sealed);
+      cartonsInput.value = Math.min(1, Math.max(1, sealed));
+      document.getElementById("tr-notes").value = "";
+      openModal("modal-transfer");
+    };
+
+    document.getElementById("transfer-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("btn-run-transfer");
+      btn.disabled = true;
+      btn.textContent = "Transferring...";
+
+      try {
+        const id = document.getElementById("tr-item-id").value;
+        const item = state.items.find(x => String(x.id) === String(id));
+        if (!item) throw new Error("Item not found");
+
+        const fromLoc = normalizeLocation(item);
+        const toLoc = document.getElementById("tr-to-loc").value;
+        const mode = document.getElementById("tr-mode").value;
+        const noteInput = document.getElementById("tr-notes").value.trim();
+
+        if (fromLoc === toLoc) {
+          throw new Error("Choose a different destination location");
+        }
+
+        const curSealed = Number(item.sealed_qty) || 0;
+
+        if (mode === "full_move") {
+          const res = await fetch(`${WORKER_URL}/api/items?id=${encodeURIComponent(item.id)}`, {
+            method: "PATCH",
+            headers: apiHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({
+              location: toLoc,
+              storage_spot: toLoc,
+              notes: noteInput
+                ? `${item.notes ? item.notes + " | " : ""}Moved ${fromLoc} -> ${toLoc}: ${noteInput}`
+                : item.notes
+            })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || "Transfer failed");
+        } else {
+          const moveQty = Number(document.getElementById("tr-cartons").value) || 0;
+          if (moveQty <= 0 || moveQty > curSealed) {
+            throw new Error(`Enter between 1 and ${curSealed} sealed cartons`);
+          }
+
+          // Deduct from source item
+          const patchRes = await fetch(`${WORKER_URL}/api/items?id=${encodeURIComponent(item.id)}`, {
+            method: "PATCH",
+            headers: apiHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({
+              sealed_qty: curSealed - moveQty,
+              notes: noteInput
+                ? `${item.notes ? item.notes + " | " : ""}Transferred ${moveQty} ctn -> ${toLoc}: ${noteInput}`
+                : item.notes
+            })
+          });
+          const patchData = await patchRes.json();
+          if (!patchRes.ok || !patchData.ok) throw new Error(patchData.error || "Failed to update source stock");
+
+          // Check if same item + same expiry already exists in destination
+          const targetMatch = state.items.find(x =>
+            String(x.id) !== String(item.id) &&
+            normalizeLocation(x) === toLoc &&
+            (x.item_name || "").trim().toLowerCase() === (item.item_name || "").trim().toLowerCase() &&
+            (x.expiry_date || "").slice(0, 10) === (item.expiry_date || "").slice(0, 10)
+          );
+
+          if (targetMatch) {
+            const destRes = await fetch(`${WORKER_URL}/api/items?id=${encodeURIComponent(targetMatch.id)}`, {
+              method: "PATCH",
+              headers: apiHeaders({ "Content-Type": "application/json" }),
+              body: JSON.stringify({
+                sealed_qty: (Number(targetMatch.sealed_qty) || 0) + moveQty
+              })
+            });
+            const destData = await destRes.json();
+            if (!destRes.ok || !destData.ok) throw new Error(destData.error || "Failed to update destination stock");
+          } else {
+            const createRes = await fetch(`${WORKER_URL}/api/items`, {
+              method: "POST",
+              headers: apiHeaders({ "Content-Type": "application/json" }),
+              body: JSON.stringify({
+                item_name: item.item_name,
+                location: toLoc,
+                category: item.category || "General",
+                bin_code: item.bin_code || "BIN-00",
+                storage_spot: toLoc,
+                sealed_qty: moveQty,
+                loose_status: "None",
+                loose_notes: "",
+                pack_spec: item.pack_spec || "",
+                expiry_date: item.expiry_date ? item.expiry_date.slice(0, 10) : null,
+                notes: noteInput || `Transferred ${moveQty} ctn from ${fromLoc}`,
+                photo_url: item.photo_url || ""
+              })
+            });
+            const createData = await createRes.json();
+            if (!createRes.ok || !createData.ok) throw new Error(createData.error || "Failed to create destination entry");
+          }
+        }
+
+        await closeModal("modal-transfer");
+        await Promise.all([fetchItems(), fetchLogs()]);
+        showToast(`Transferred to ${toLoc}`);
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Confirm Transfer";
+      }
     });
 
     // Deliveries / DO Rendering & Form (Dzul Only)
@@ -1437,8 +1674,8 @@
       document.getElementById("del-auto-add").checked = true;
 
       const sel = document.getElementById("del-item-select");
-      sel.innerHTML = `<option value="">-- Choose Caravan Item --</option>` +
-        state.items.map(it => `<option value="${escapeAttr(it.id)}">${escapeHtml(it.item_name)} (Current Sealed: ${Number(it.sealed_qty) || 0})</option>`).join("");
+      sel.innerHTML = `<option value="">-- Choose Item --</option>` +
+        state.items.map(it => `<option value="${escapeAttr(it.id)}">[${escapeHtml(normalizeLocation(it))}] ${escapeHtml(it.item_name)} (Sealed: ${Number(it.sealed_qty) || 0})</option>`).join("");
       openModal("modal-delivery");
     });
 
@@ -1539,8 +1776,10 @@
 
       const perItem = new Map();
       state.items.forEach(it => {
-        perItem.set(it.item_name, {
+        const key = `${it.item_name}__${normalizeLocation(it)}`;
+        perItem.set(key, {
           item_name: it.item_name,
+          location: normalizeLocation(it),
           used: 0,
           delivered: 0,
           current_sealed: Number(it.sealed_qty) || 0,
@@ -1550,17 +1789,21 @@
 
       filteredLogs.forEach(l => {
         const diff = Number(l.sealed_diff) || 0;
-        if (!perItem.has(l.item_name)) {
-          perItem.set(l.item_name, {
+        const matched = state.items.find(x => x.item_name === l.item_name);
+        const locLabel = matched ? normalizeLocation(matched) : "Caravan";
+        const key = `${l.item_name}__${locLabel}`;
+        if (!perItem.has(key)) {
+          perItem.set(key, {
             item_name: l.item_name,
+            location: locLabel,
             used: 0,
             delivered: 0,
             current_sealed: Number(l.sealed_after) || 0,
             loose: l.loose_snapshot || "None"
           });
         }
-        const rec = perItem.get(l.item_name);
-        if (diff < 0) {
+        const rec = perItem.get(key);
+        if (diff < 0 && l.action_type !== "TRANSFER") {
           const usedQty = Math.abs(diff);
           totalUsed += usedQty;
           rec.used += usedQty;
@@ -1580,6 +1823,7 @@
       sumTbody.innerHTML = summaryRows.map(r => `
         <tr>
           <td><strong>${escapeHtml(r.item_name)}</strong></td>
+          <td><span class="pill pill-loc">${escapeHtml(r.location)}</span></td>
           <td style="color:${r.used > 0 ? "var(--warn)" : "var(--text-muted)"}; font-weight:700;">${r.used}</td>
           <td style="color:${r.delivered > 0 ? "#38bdf8" : "var(--text-muted)"}; font-weight:700;">${r.delivered}</td>
           <td class="${r.current_sealed === 0 ? "sealed-zero" : "sealed-positive"}" style="font-weight:800;">${r.current_sealed}</td>
@@ -1623,7 +1867,7 @@
         ...filteredLogs.map(r => headers.map(h => `"${String(r[h] ?? "").replace(/"/g, '""')}"`).join(",")),
         `"${TRADEMARK_TEXT}"`
       ];
-      downloadFile(`caravan-usage-${period}-${todayStamp()}.csv`, csvLines.join("\n"), "text/csv;charset=utf-8;");
+      downloadFile(`inventory-usage-${period}-${todayStamp()}.csv`, csvLines.join("\n"), "text/csv;charset=utf-8;");
       showToast("Usage CSV exported");
     });
 
@@ -1636,7 +1880,7 @@
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF({ orientation: "landscape" });
       doc.setFontSize(14);
-      doc.text(`Caravan Usage & History Report (${period.toUpperCase()} - ${todayStamp()})`, 14, 15);
+      doc.text(`Caravan & Staircase Usage Report (${period.toUpperCase()} - ${todayStamp()})`, 14, 15);
 
       const rows = filteredLogs.map(l => [
         l.logged_at ? new Date(l.logged_at).toLocaleString() : "-",
@@ -1661,7 +1905,7 @@
         }
       });
 
-      doc.save(`caravan-usage-${period}-${todayStamp()}.pdf`);
+      doc.save(`inventory-usage-${period}-${todayStamp()}.pdf`);
       showToast("Usage PDF exported");
     });
 
@@ -1717,10 +1961,12 @@
 
     // Add / Edit / Delete Item
     document.getElementById("btn-add-item").addEventListener("click", () => {
-      document.getElementById("item-modal-title").textContent = "Add Caravan Item";
+      const activeFilterLoc = document.getElementById("filter-location").value;
+      document.getElementById("item-modal-title").textContent = "Add Inventory Item";
       document.getElementById("item-form").reset();
       document.getElementById("item-id").value = "";
       document.getElementById("existing-photo-url").value = "";
+      document.getElementById("item-location").value = activeFilterLoc === "Under-Staircase" ? "Under-Staircase" : "Caravan";
       document.getElementById("item-sealed-qty").value = 0;
       document.getElementById("item-loose-status").value = "None";
       openModal("modal-item");
@@ -1734,6 +1980,7 @@
       document.getElementById("item-id").value = item.id;
       document.getElementById("existing-photo-url").value = item.photo_url || "";
       document.getElementById("item-name").value = item.item_name || "";
+      document.getElementById("item-location").value = normalizeLocation(item);
       document.getElementById("item-category").value = item.category || "";
       document.getElementById("item-bin").value = item.bin_code || "";
       document.getElementById("item-spot").value = item.storage_spot || "";
@@ -1768,11 +2015,14 @@
           looseStatusVal = "Has Loose";
         }
 
+        const locVal = document.getElementById("item-location").value || "Caravan";
+
         const payload = {
           item_name: document.getElementById("item-name").value.trim(),
+          location: locVal,
           category: document.getElementById("item-category").value.trim() || "General",
           bin_code: document.getElementById("item-bin").value.trim().toUpperCase() || "BIN-00",
-          storage_spot: document.getElementById("item-spot").value.trim() || "Unassigned",
+          storage_spot: document.getElementById("item-spot").value.trim() || locVal,
           sealed_qty: Number(document.getElementById("item-sealed-qty").value) || 0,
           loose_status: looseStatusVal,
           loose_notes: looseNotesVal,
@@ -1830,12 +2080,13 @@
       const item = state.items.find(x => String(x.id) === String(id));
       if (!item) return;
       state.activeQrItem = item;
+      const loc = normalizeLocation(item);
 
       document.getElementById("qr-modal-title").textContent = "Item QR Label";
       document.getElementById("qr-scanner-panel").style.display = "none";
       document.getElementById("qr-generator-panel").style.display = "block";
       document.getElementById("qr-label-title").textContent = item.item_name;
-      document.getElementById("qr-label-sub").textContent = `${item.bin_code || "BIN-00"} • ${item.storage_spot || "Unassigned"}`;
+      document.getElementById("qr-label-sub").textContent = `${loc} • ${item.bin_code || "BIN-00"} • ${item.storage_spot || loc}`;
 
       const target = document.getElementById("qr-code-target");
       target.innerHTML = "";
@@ -1851,15 +2102,16 @@
 
     document.getElementById("btn-print-qr").addEventListener("click", () => {
       if (!state.activeQrItem) return;
+      const loc = normalizeLocation(state.activeQrItem);
       const img = document.querySelector("#qr-code-target img");
       const src = img ? img.src : "";
       const win = window.open("", "_blank", "width=360,height=460");
       win.document.write(`
         <html><body style="font-family:sans-serif;text-align:center;padding:24px;">
           <h3 style="margin-bottom:6px;">${escapeHtml(state.activeQrItem.item_name)}</h3>
-          <p style="margin-top:0;color:#444;font-size:13px;">${escapeHtml(state.activeQrItem.bin_code || "")} • ${escapeHtml(state.activeQrItem.storage_spot || "")}</p>
+          <p style="margin-top:0;color:#444;font-size:13px;">${escapeHtml(loc)} • ${escapeHtml(state.activeQrItem.bin_code || "")}</p>
           ${src ? `<img src="${src}" style="width:190px;height:190px;" />` : ""}
-          <p style="font-size:11px;color:#666;margin-top:8px;">Scan with Caravan Inventory to update stock</p>
+          <p style="font-size:11px;color:#666;margin-top:8px;">Scan with Inventory app to update stock</p>
           <p style="font-size:10px;color:#666;margin-top:14px;border-top:1px solid #e5e7eb;padding-top:8px;">${TRADEMARK_TEXT}</p>
         </body></html>
       `);
@@ -1921,9 +2173,9 @@
     }
 
     document.getElementById("btn-export-csv").addEventListener("click", () => {
-      const rows = getFilteredItems();
+      const rows = getFilteredItems().map(r => ({ ...r, location: normalizeLocation(r) }));
       const headers = [
-        "id", "item_name", "category", "bin_code", "storage_spot",
+        "id", "item_name", "location", "category", "bin_code", "storage_spot",
         "sealed_qty", "loose_status", "loose_notes", "pack_spec",
         "expiry_date", "notes", "photo_url", "updated_by"
       ];
@@ -1932,7 +2184,7 @@
         ...rows.map(r => headers.map(h => `"${String(r[h] ?? "").replace(/"/g, '""')}"`).join(",")),
         `"${TRADEMARK_TEXT}"`
       ];
-      downloadFile(`caravan-store-check-${todayStamp()}.csv`, csvLines.join("\n"), "text/csv;charset=utf-8;");
+      downloadFile(`inventory-store-check-${todayStamp()}.csv`, csvLines.join("\n"), "text/csv;charset=utf-8;");
       showToast("CSV exported");
     });
 
@@ -1944,10 +2196,11 @@
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF({ orientation: "landscape" });
       doc.setFontSize(14);
-      doc.text(`Caravan Store Check Report (${todayStamp()})`, 14, 15);
+      doc.text(`Caravan & Staircase Store Check Report (${todayStamp()})`, 14, 15);
 
       const rows = getFilteredItems().map(r => [
         r.item_name || "",
+        normalizeLocation(r),
         r.category || "",
         r.bin_code || "",
         String(r.sealed_qty ?? 0),
@@ -1959,7 +2212,7 @@
 
       doc.autoTable({
         startY: 22,
-        head: [["Item Name", "Category", "Bin", "Sealed Ctns", "Loose / Open", "Pack Spec", "Expiry", "Notes"]],
+        head: [["Item Name", "Location", "Category", "Bin", "Sealed Ctns", "Loose / Open", "Pack Spec", "Expiry", "Notes"]],
         body: rows,
         styles: { fontSize: 8 },
         didDrawPage: (data) => {
@@ -1970,7 +2223,7 @@
         }
       });
 
-      doc.save(`caravan-store-check-${todayStamp()}.pdf`);
+      doc.save(`inventory-store-check-${todayStamp()}.pdf`);
       showToast("PDF report exported");
     });
 
@@ -1984,7 +2237,7 @@
         deliveries: state.deliveries,
         logs: state.logs
       };
-      downloadFile(`caravan-full-backup-${todayStamp()}.json`, JSON.stringify(backup, null, 2), "application/json");
+      downloadFile(`inventory-full-backup-${todayStamp()}.json`, JSON.stringify(backup, null, 2), "application/json");
       showToast("Full JSON backup downloaded");
     });
 
