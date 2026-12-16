@@ -902,6 +902,38 @@
     </div>
   </div>
 
+  <!-- MODAL 1C: INTERACTIVE PHOTO CROPPER -->
+  <div class="modal-backdrop" id="modal-crop">
+    <div class="modal-panel" style="max-width:620px;">
+      <div class="modal-header">
+        <h2>Crop Item Photo</h2>
+        <button class="btn-sm" data-close="modal-crop">X</button>
+      </div>
+
+      <p style="font-size:0.84rem; color:var(--text-muted); margin-bottom:10px;">
+        Drag inside the box to move, or drag the corner handles to select the exact portion you want.
+      </p>
+
+      <div id="crop-stage" style="position:relative; width:100%; max-height:420px; overflow:hidden; background:#05080f; border:1px solid var(--border); border-radius:12px; display:flex; align-items:center; justify-content:center; touch-action:none; user-select:none;">
+        <canvas id="crop-source-canvas" style="display:block; max-width:100%; max-height:420px;"></canvas>
+        <div id="crop-box" style="position:absolute; border:2px solid var(--accent); box-shadow:0 0 0 9999px rgba(0,0,0,0.58); cursor:move;">
+          <div data-handle="nw" style="position:absolute; width:14px; height:14px; left:-7px; top:-7px; background:var(--accent); border-radius:3px; cursor:nwse-resize;"></div>
+          <div data-handle="ne" style="position:absolute; width:14px; height:14px; right:-7px; top:-7px; background:var(--accent); border-radius:3px; cursor:nesw-resize;"></div>
+          <div data-handle="sw" style="position:absolute; width:14px; height:14px; left:-7px; bottom:-7px; background:var(--accent); border-radius:3px; cursor:nesw-resize;"></div>
+          <div data-handle="se" style="position:absolute; width:14px; height:14px; right:-7px; bottom:-7px; background:var(--accent); border-radius:3px; cursor:nwse-resize;"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer" style="justify-content:space-between;">
+        <button type="button" class="btn-sm" id="btn-crop-rotate">Rotate 90°</button>
+        <div style="display:flex; gap:8px;">
+          <button type="button" data-close="modal-crop">Cancel</button>
+          <button type="button" class="btn-accent" id="btn-crop-apply">Crop &amp; Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL 2: LOG DELIVERY / DO (DZUL ONLY) -->
   <div class="modal-backdrop" id="modal-delivery">
     <div class="modal-panel">
@@ -1058,17 +1090,16 @@
       </div>
 
       <div class="help-section">
-        <h3>2. Sealed Cartons vs. Loose / Open Stock</h3>
+        <h3>2. Crop Photo &amp; Rotate</h3>
         <ul>
-          <li><strong>Sealed Cartons / Sacks:</strong> Shows in <strong>BLUE</strong> when &gt; 0, and <strong>RED</strong> when 0.</li>
-          <li><strong>Loose / Open Stock:</strong> Tracks opened boxes, loose packets, cans, or pieces (e.g., <code>12 loose tins</code> or <code>~39 pcs</code>).</li>
+          <li>Tap <strong>Crop Photo</strong> on any item card—or select a photo while adding/editing—to drag and resize the crop box over the exact portion or expiry label you want, rotate 90°, and save.</li>
         </ul>
       </div>
 
       <div class="help-section">
-        <h3>3. Deliveries / DO, Reports &amp; QR Codes</h3>
+        <h3>3. Sealed Cartons, Loose Stock, DOs &amp; QR Codes</h3>
         <ul>
-          <li>Log incoming DOs in <strong>Deliveries / DO</strong>, review movements in <strong>Usage &amp; History Report</strong>, and print/scan QR labels per item.</li>
+          <li>Sealed cartons show in <strong>BLUE</strong> (&gt;0) or <strong>RED</strong> (0), alongside loose/open notes, DO logs, usage history, and item QR stickers.</li>
         </ul>
       </div>
     </div>
@@ -1465,6 +1496,7 @@
 
             <div class="item-actions">
               <button class="btn-sm" onclick="openEditItem('${escapeAttr(item.id)}')">Edit Stock</button>
+              <button class="btn-sm" onclick="openExistingPhotoCrop('${escapeAttr(item.id)}')">Crop Photo</button>
               <button class="btn-sm" onclick="openTransferModal('${escapeAttr(item.id)}')">Transfer</button>
               <button class="btn-sm" onclick="openItemQr('${escapeAttr(item.id)}')">Item QR</button>
               ${isAdmin ? `<button class="btn-danger btn-sm" onclick="deleteItem('${escapeAttr(item.id)}')">Delete</button>` : ""}
@@ -1563,7 +1595,6 @@
             throw new Error(`Enter between 1 and ${curSealed} sealed cartons`);
           }
 
-          // Deduct from source item
           const patchRes = await fetch(`${WORKER_URL}/api/items?id=${encodeURIComponent(item.id)}`, {
             method: "PATCH",
             headers: apiHeaders({ "Content-Type": "application/json" }),
@@ -1577,7 +1608,6 @@
           const patchData = await patchRes.json();
           if (!patchRes.ok || !patchData.ok) throw new Error(patchData.error || "Failed to update source stock");
 
-          // Check if same item + same expiry already exists in destination
           const targetMatch = state.items.find(x =>
             String(x.id) !== String(item.id) &&
             normalizeLocation(x) === toLoc &&
@@ -1627,6 +1657,210 @@
       } finally {
         btn.disabled = false;
         btn.textContent = "Confirm Transfer";
+      }
+    });
+
+    // Interactive Photo Cropper (New Upload or Existing Photo)
+    const cropState = {
+      img: null,
+      rotation: 0,
+      targetItemId: null,
+      box: { x: 20, y: 20, w: 180, h: 120 },
+      dragMode: null,
+      startX: 0,
+      startY: 0,
+      startBox: null
+    };
+
+    function drawCropSourceCanvas() {
+      const canvas = document.getElementById("crop-source-canvas");
+      if (!cropState.img) return;
+
+      const rad = (cropState.rotation * Math.PI) / 180;
+      const swap = cropState.rotation % 180 !== 0;
+      const srcW = swap ? cropState.img.naturalHeight : cropState.img.naturalWidth;
+      const srcH = swap ? cropState.img.naturalWidth : cropState.img.naturalHeight;
+
+      const maxW = Math.min(570, document.getElementById("crop-stage").clientWidth || 570);
+      const maxH = 420;
+      const scale = Math.min(maxW / srcW, maxH / srcH, 1);
+
+      canvas.width = Math.max(1, Math.round(srcW * scale));
+      canvas.height = Math.max(1, Math.round(srcH * scale));
+
+      const ctx = canvas.getContext("2d");
+      ctx.save();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate(rad);
+      const drawW = swap ? canvas.height : canvas.width;
+      const drawH = swap ? canvas.width : canvas.height;
+      ctx.drawImage(cropState.img, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+
+      const initW = Math.max(60, Math.round(canvas.width * 0.75));
+      const initH = Math.max(50, Math.round(canvas.height * 0.65));
+      cropState.box = {
+        x: Math.round((canvas.width - initW) / 2),
+        y: Math.round((canvas.height - initH) / 2),
+        w: initW,
+        h: initH
+      };
+      syncCropBoxDom();
+    }
+
+    function syncCropBoxDom() {
+      const canvas = document.getElementById("crop-source-canvas");
+      const boxEl = document.getElementById("crop-box");
+      const offsetLeft = canvas.offsetLeft;
+      const offsetTop = canvas.offsetTop;
+
+      boxEl.style.left = `${offsetLeft + cropState.box.x}px`;
+      boxEl.style.top = `${offsetTop + cropState.box.y}px`;
+      boxEl.style.width = `${cropState.box.w}px`;
+      boxEl.style.height = `${cropState.box.h}px`;
+    }
+
+    function openCropperWithSrc(src, targetItemId = null) {
+      cropState.targetItemId = targetItemId;
+      cropState.rotation = 0;
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        cropState.img = img;
+        openModal("modal-crop");
+        requestAnimationFrame(() => drawCropSourceCanvas());
+      };
+      img.onerror = () => {
+        showToast("Could not load image for cropping", true);
+      };
+      img.src = src;
+    }
+
+    window.openExistingPhotoCrop = function(id) {
+      const item = state.items.find(x => String(x.id) === String(id));
+      if (!item || !item.photo_url) {
+        showToast("No photo on this item yet—use Edit Stock to add one", true);
+        return;
+      }
+      openCropperWithSrc(item.photo_url, item.id);
+    };
+
+    document.getElementById("item-photo").addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => openCropperWithSrc(ev.target.result, null);
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById("btn-crop-rotate").addEventListener("click", () => {
+      cropState.rotation = (cropState.rotation + 90) % 360;
+      drawCropSourceCanvas();
+    });
+
+    const cropBoxEl = document.getElementById("crop-box");
+    cropBoxEl.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      cropBoxEl.setPointerCapture(e.pointerId);
+      const handle = e.target.dataset.handle;
+      cropState.dragMode = handle || "move";
+      cropState.startX = e.clientX;
+      cropState.startY = e.clientY;
+      cropState.startBox = { ...cropState.box };
+    });
+
+    cropBoxEl.addEventListener("pointermove", (e) => {
+      if (!cropState.dragMode || !cropState.startBox) return;
+      const canvas = document.getElementById("crop-source-canvas");
+      const maxW = canvas.width;
+      const maxH = canvas.height;
+      const minSize = 40;
+      const dx = e.clientX - cropState.startX;
+      const dy = e.clientY - cropState.startY;
+      const b = cropState.startBox;
+      let next = { ...b };
+
+      if (cropState.dragMode === "move") {
+        next.x = Math.max(0, Math.min(maxW - b.w, b.x + dx));
+        next.y = Math.max(0, Math.min(maxH - b.h, b.y + dy));
+      } else {
+        if (cropState.dragMode.includes("e")) {
+          next.w = Math.max(minSize, Math.min(maxW - b.x, b.w + dx));
+        }
+        if (cropState.dragMode.includes("s")) {
+          next.h = Math.max(minSize, Math.min(maxH - b.y, b.h + dy));
+        }
+        if (cropState.dragMode.includes("w")) {
+          const maxLeft = b.x + b.w - minSize;
+          next.x = Math.max(0, Math.min(maxLeft, b.x + dx));
+          next.w = b.w + (b.x - next.x);
+        }
+        if (cropState.dragMode.includes("n")) {
+          const maxTop = b.y + b.h - minSize;
+          next.y = Math.max(0, Math.min(maxTop, b.y + dy));
+          next.h = b.h + (b.y - next.y);
+        }
+      }
+
+      cropState.box = next;
+      syncCropBoxDom();
+    });
+
+    cropBoxEl.addEventListener("pointerup", () => {
+      cropState.dragMode = null;
+      cropState.startBox = null;
+    });
+
+    document.getElementById("btn-crop-apply").addEventListener("click", async () => {
+      const canvas = document.getElementById("crop-source-canvas");
+      const { x, y, w, h } = cropState.box;
+      if (!cropState.img || w < 10 || h < 10) return;
+
+      const outCanvas = document.createElement("canvas");
+      const targetW = Math.min(800, Math.round(w));
+      const targetH = Math.max(1, Math.round((h * targetW) / w));
+      outCanvas.width = targetW;
+      outCanvas.height = targetH;
+      const outCtx = outCanvas.getContext("2d");
+      outCtx.drawImage(canvas, x, y, w, h, 0, 0, targetW, targetH);
+
+      const blob = await new Promise((res) => outCanvas.toBlob(res, "image/jpeg", 0.82));
+      if (!blob) {
+        showToast("Failed to crop image", true);
+        return;
+      }
+
+      const croppedFile = new File([blob], "cropped-item.jpg", { type: "image/jpeg" });
+
+      if (cropState.targetItemId) {
+        const btn = document.getElementById("btn-crop-apply");
+        btn.disabled = true;
+        btn.textContent = "Uploading...";
+        try {
+          const photoUrl = await uploadPhoto(croppedFile);
+          const res = await fetch(`${WORKER_URL}/api/items?id=${encodeURIComponent(cropState.targetItemId)}`, {
+            method: "PATCH",
+            headers: apiHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ photo_url: photoUrl })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || "Failed to save cropped photo");
+          await closeModal("modal-crop");
+          await fetchItems();
+          showToast("Cropped photo saved");
+        } catch (err) {
+          showToast(err.message, true);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Crop & Save";
+        }
+      } else {
+        const dt = new DataTransfer();
+        dt.items.add(croppedFile);
+        document.getElementById("item-photo").files = dt.files;
+        await closeModal("modal-crop");
+        showToast("Crop applied—click Save Item to upload");
       }
     });
 
