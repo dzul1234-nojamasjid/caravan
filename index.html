@@ -259,9 +259,9 @@
 
     .item-photo {
       width: 100%;
-      height: 175px;
-      object-fit: cover;
-      background: var(--bg-input);
+      height: 190px;
+      object-fit: contain;
+      background: #05080f;
       border-bottom: 1px solid var(--border);
       display: block;
     }
@@ -915,7 +915,7 @@
       </p>
 
       <div id="crop-stage" style="position:relative; width:100%; max-height:420px; overflow:hidden; background:#05080f; border:1px solid var(--border); border-radius:12px; display:flex; align-items:center; justify-content:center; touch-action:none; user-select:none;">
-        <canvas id="crop-source-canvas" style="display:block; max-width:100%; max-height:420px;"></canvas>
+        <canvas id="crop-source-canvas" style="display:block; max-width:100%; max-height:400px;"></canvas>
         <div id="crop-box" style="position:absolute; border:2px solid var(--accent); box-shadow:0 0 0 9999px rgba(0,0,0,0.58); cursor:move;">
           <div data-handle="nw" style="position:absolute; width:14px; height:14px; left:-7px; top:-7px; background:var(--accent); border-radius:3px; cursor:nwse-resize;"></div>
           <div data-handle="ne" style="position:absolute; width:14px; height:14px; right:-7px; top:-7px; background:var(--accent); border-radius:3px; cursor:nesw-resize;"></div>
@@ -1092,7 +1092,7 @@
       <div class="help-section">
         <h3>2. Crop Photo &amp; Rotate</h3>
         <ul>
-          <li>Tap <strong>Crop Photo</strong> on any item card—or select a photo while adding/editing—to drag and resize the crop box over the exact portion or expiry label you want, rotate 90°, and save.</li>
+          <li>Tap <strong>Crop Photo</strong> on any item card—or select a photo while adding/editing—to drag and resize the crop box over the exact portion or expiry label you want, rotate 90°, and save at full sharpness.</li>
         </ul>
       </div>
 
@@ -1660,7 +1660,7 @@
       }
     });
 
-    // Interactive Photo Cropper (New Upload or Existing Photo)
+    // Interactive Photo Cropper (Full-Resolution Ratio Cropping)
     const cropState = {
       img: null,
       rotation: 0,
@@ -1681,8 +1681,8 @@
       const srcW = swap ? cropState.img.naturalHeight : cropState.img.naturalWidth;
       const srcH = swap ? cropState.img.naturalWidth : cropState.img.naturalHeight;
 
-      const maxW = Math.min(570, document.getElementById("crop-stage").clientWidth || 570);
-      const maxH = 420;
+      const maxW = Math.min(570, (document.getElementById("crop-stage").clientWidth || 570) - 16);
+      const maxH = 400;
       const scale = Math.min(maxW / srcW, maxH / srcH, 1);
 
       canvas.width = Math.max(1, Math.round(srcW * scale));
@@ -1712,13 +1712,18 @@
     function syncCropBoxDom() {
       const canvas = document.getElementById("crop-source-canvas");
       const boxEl = document.getElementById("crop-box");
-      const offsetLeft = canvas.offsetLeft;
-      const offsetTop = canvas.offsetTop;
+      const stageRect = document.getElementById("crop-stage").getBoundingClientRect();
+      const canvasRect = canvas.getBoundingClientRect();
 
-      boxEl.style.left = `${offsetLeft + cropState.box.x}px`;
-      boxEl.style.top = `${offsetTop + cropState.box.y}px`;
-      boxEl.style.width = `${cropState.box.w}px`;
-      boxEl.style.height = `${cropState.box.h}px`;
+      const offsetLeft = canvasRect.left - stageRect.left;
+      const offsetTop = canvasRect.top - stageRect.top;
+      const scaleX = canvasRect.width / (canvas.width || 1);
+      const scaleY = canvasRect.height / (canvas.height || 1);
+
+      boxEl.style.left = `${offsetLeft + cropState.box.x * scaleX}px`;
+      boxEl.style.top = `${offsetTop + cropState.box.y * scaleY}px`;
+      boxEl.style.width = `${cropState.box.w * scaleX}px`;
+      boxEl.style.height = `${cropState.box.h * scaleY}px`;
     }
 
     function openCropperWithSrc(src, targetItemId = null) {
@@ -1762,6 +1767,7 @@
     const cropBoxEl = document.getElementById("crop-box");
     cropBoxEl.addEventListener("pointerdown", (e) => {
       e.preventDefault();
+      e.stopPropagation();
       cropBoxEl.setPointerCapture(e.pointerId);
       const handle = e.target.dataset.handle;
       cropState.dragMode = handle || "move";
@@ -1773,11 +1779,15 @@
     cropBoxEl.addEventListener("pointermove", (e) => {
       if (!cropState.dragMode || !cropState.startBox) return;
       const canvas = document.getElementById("crop-source-canvas");
+      const canvasRect = canvas.getBoundingClientRect();
+      const scaleX = (canvas.width || 1) / (canvasRect.width || 1);
+      const scaleY = (canvas.height || 1) / (canvasRect.height || 1);
+
       const maxW = canvas.width;
       const maxH = canvas.height;
-      const minSize = 40;
-      const dx = e.clientX - cropState.startX;
-      const dy = e.clientY - cropState.startY;
+      const minSize = 36;
+      const dx = (e.clientX - cropState.startX) * scaleX;
+      const dy = (e.clientY - cropState.startY) * scaleY;
       const b = cropState.startBox;
       let next = { ...b };
 
@@ -1817,15 +1827,40 @@
       const { x, y, w, h } = cropState.box;
       if (!cropState.img || w < 10 || h < 10) return;
 
+      const rad = (cropState.rotation * Math.PI) / 180;
+      const swap = cropState.rotation % 180 !== 0;
+      const fullW = swap ? cropState.img.naturalHeight : cropState.img.naturalWidth;
+      const fullH = swap ? cropState.img.naturalWidth : cropState.img.naturalHeight;
+
+      const fullCanvas = document.createElement("canvas");
+      fullCanvas.width = fullW;
+      fullCanvas.height = fullH;
+      const fullCtx = fullCanvas.getContext("2d");
+      fullCtx.translate(fullW / 2, fullH / 2);
+      fullCtx.rotate(rad);
+      const drawW = swap ? fullH : fullW;
+      const drawH = swap ? fullW : fullH;
+      fullCtx.drawImage(cropState.img, -drawW / 2, -drawH / 2, drawW, drawH);
+
+      const rx = x / (canvas.width || 1);
+      const ry = y / (canvas.height || 1);
+      const rw = w / (canvas.width || 1);
+      const rh = h / (canvas.height || 1);
+
+      const sx = Math.max(0, Math.round(rx * fullW));
+      const sy = Math.max(0, Math.round(ry * fullH));
+      const sw = Math.max(1, Math.min(fullW - sx, Math.round(rw * fullW)));
+      const sh = Math.max(1, Math.min(fullH - sy, Math.round(rh * fullH)));
+
       const outCanvas = document.createElement("canvas");
-      const targetW = Math.min(800, Math.round(w));
-      const targetH = Math.max(1, Math.round((h * targetW) / w));
+      const targetW = Math.min(800, sw);
+      const targetH = Math.max(1, Math.round((sh * targetW) / sw));
       outCanvas.width = targetW;
       outCanvas.height = targetH;
       const outCtx = outCanvas.getContext("2d");
-      outCtx.drawImage(canvas, x, y, w, h, 0, 0, targetW, targetH);
+      outCtx.drawImage(fullCanvas, sx, sy, sw, sh, 0, 0, targetW, targetH);
 
-      const blob = await new Promise((res) => outCanvas.toBlob(res, "image/jpeg", 0.82));
+      const blob = await new Promise((res) => outCanvas.toBlob(res, "image/jpeg", 0.85));
       if (!blob) {
         showToast("Failed to crop image", true);
         return;
@@ -2144,7 +2179,7 @@
     });
 
     // Photo auto-compression
-    function compressImageFile(file, maxWidth = 800, quality = 0.78) {
+    function compressImageFile(file, maxWidth = 800, quality = 0.82) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = (ev) => {
@@ -2528,3 +2563,4 @@
   </script>
 </body>
 </html>
+```[cite: 11, 13, 14]
